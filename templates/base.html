@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}AquaPriority{% endblock %} · AquaPriority</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <!-- ===== Bright blue header (shared by all portals) ===== -->
+  <header class="app-header">
+    <div class="brand">
+      AquaPriority
+      <span class="brand-sub">Smart Emergency Water Distribution · Mangaluru (simulated)</span>
+    </div>
+    <nav>
+      {% block nav %}
+      <a href="{{ url_for('auth.login') }}">Sign in</a>
+      {% endblock %}
+    </nav>
+  </header>
+
+  <!-- ===== Flash / alert messages ===== -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="page" style="padding-bottom:0;">
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- ===== Main content ===== -->
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="app-footer">
+    AquaPriority prototype · Simulated Mangaluru data — not live municipal records ·
+    Course-level PBL, Dept. of ICBS, St Joseph Engineering College
+  </footer>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>
