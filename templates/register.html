@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<div class="page" style="max-width: 480px;">
+  <div class="card">
+    <h1 class="page-title">Create your account</h1>
+    <p class="muted mb-4">Resident self-registration — operator &amp; admin accounts are provisioned by the municipality.</p>
+
+    <form id="register-form" method="post" action="{{ url_for('auth.register') }}" novalidate>
+      <div class="field">
+        <label for="full_name">Full name</label>
+        <input class="input" type="text" id="full_name" name="full_name"
+               placeholder="e.g. Asha Shetty" autocomplete="name" required>
+        <div class="field-error" id="err-full_name"></div>
+      </div>
+
+      <div class="field">
+        <label for="username">Username</label>
+        <input class="input" type="text" id="username" name="username"
+               placeholder="3-32 chars: a-z 0-9 _ -" autocomplete="username" required>
+        <div class="field-error" id="err-username"></div>
+      </div>
+
+      <div class="field">
+        <label for="password">Password</label>
+        <input class="input" type="password" id="password" name="password"
+               placeholder="At least 6 characters" autocomplete="new-password" required>
+        <div class="field-error" id="err-password"></div>
+      </div>
+
+      <div class="field">
+        <label for="locality">Locality <span class="muted">(optional)</span></label>
+        <select class="input" id="locality" name="locality">
+          <option value="">Select your locality…</option>
+          {% for name in localities %}
+          <option value="{{ name }}">{{ name }}</option>
+          {% endfor %}
+        </select>
+        <div class="field-error" id="err-locality"></div>
+      </div>
+
+      <input type="hidden" name="role" value="resident">
+      <div class="alert alert-info small">
+        Account type: <strong>Resident</strong> — you can submit water requests and track deliveries.
+      </div>
+
+      <div class="field-error" id="err-form" style="min-height:0;"></div>
+      <button class="btn btn-primary" type="submit" style="width:100%;">Create account</button>
+    </form>
+
+    <p class="muted small mb-0" style="margin-top:16px;">
+      Already registered? <a href="{{ url_for('auth.login') }}">Sign in</a>
+    </p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var form = document.getElementById("register-form");
+  var FIELDS = ["full_name", "username", "password", "locality", "form"];
+
+  function showError(field, msg) {
+    var el = document.getElementById("err-" + field);
+    if (el) el.textContent = msg || "";
+    var input = form.elements[field];
+    if (input && input.classList) input.classList.toggle("invalid", !!msg);
+  }
+  function clearErrors() {
+    FIELDS.forEach(function (f) { showError(f, ""); });
+  }
+  function showFormError(msg) { showError("form", msg); }
+
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    clearErrors();
+
+    var payload = {
+      full_name: form.elements.full_name.value.trim(),
+      username: form.elements.username.value.trim(),
+      password: form.elements.password.value,
+      locality: form.elements.locality.value,
+      role: form.elements.role.value
+    };
+
+    // Instant inline validation (mirrors the API rules)
+    if (payload.full_name.length < 2 || payload.full_name.length > 80) {
+      showError("full_name", "Enter your full name (2-80 characters)."); return;
+    }
+    if (!/^[a-z0-9_-]{3,32}$/.test(payload.username)) {
+      showError("username", "3-32 characters: lowercase a-z, 0-9, _ or -."); return;
+    }
+    if (payload.password.length < 6) {
+      showError("password", "Password must be at least 6 characters."); return;
+    }
+
+    fetch("{{ url_for('auth.register') }}", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      if (res.ok) { window.location.href = "{{ url_for('auth.login') }}"; return null; }
+      return res.json().catch(function () { return {}; }).then(function (data) {
+        if (data.field) showError(data.field, data.error || "Invalid value.");
+        else showFormError(data.error || "Registration failed (" + res.status + ").");
+      });
+    }).catch(function () {
+      showFormError("Network error — please try again.");
+    });
+  });
+})();
+</script>
+{% endblock %}
