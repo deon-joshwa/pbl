@@ -157,7 +157,7 @@ def _delivery_dict(row):
     }
 
 
-def _ranked_requests(status=None):
+def _ranked_requests(statuses=None):
     """Requests in max-heap order — priority desc, longer wait wins ties.
 
     Wires W2's PriorityHeap (SIGNATURES §3) into the visible board; the
@@ -168,9 +168,9 @@ def _ranked_requests(status=None):
     sql = ("SELECT r.*, l.name AS locality FROM requests r "
            "JOIN localities l ON l.id = r.locality_id")
     params = []
-    if status:
-        sql += " WHERE r.status = ?"
-        params.append(status)
+    if statuses:
+        sql += " WHERE r.status IN (%s)" % ",".join("?" * len(statuses))
+        params.extend(statuses)
     sql += " ORDER BY r.id"
     reqs = [_request_dict(r) for r in db.execute(sql, params).fetchall()]
     try:
@@ -261,7 +261,8 @@ def api_requests():
     status = request.args.get("status")
     if status and status not in VALID_REQUEST_STATUSES:
         return _err("unknown request status", "status")
-    return jsonify({"requests": _ranked_requests(status)})
+    return jsonify({"requests":
+                    _ranked_requests((status,) if status else None)})
 
 
 @admin_bp.route("/api/admin/queue")
@@ -314,3 +315,250 @@ def api_deliveries():
     if status and status not in VALID_DELIVERY_STATUSES:
         return _err("unknown delivery status", "status")
     return jsonify({"deliveries": _fetch_deliveries(status)})
+
+
+# ---------------------------------------------------------------------------
+# Allocation — auto (greedy via W2's allocate() + Dijkstra route) and
+# manual (explicit pair), both with explicit partial fulfilment.
+# ---------------------------------------------------------------------------
+def _remaining_demand(db, request_id, required_l, status):
+    """Litres still owed for a request.
+
+    A `partial` request already has deliveries covering part of its
+    demand — re-allocation must ask only for the remainder, otherwise a
+    second auto-run would double-cover it.
+    """
+    if status != "partial":
+        return required_l
+    used = db.execute(
+        "SELECT COALESCE(SUM(allocated_volume_l), 0) FROM deliveries "
+        "WHERE request_id = ?", (request_id,)).fetchone()[0]
+    return max(required_l - used, 0)
+
+
+def _greedy_match(reqs, tankers):
+    """Run W2's allocate() per SIGNATURES §4 (TEMPORARY fallback below)."""
+    try:
+        from algorithms.allocation import allocate
+        return allocate(reqs, tankers)
+    except NotImplementedError:  # pragma: no cover - pre-W2 scaffold
+        return _fallback_greedy(reqs, tankers)
+
+
+def _fallback_greedy(reqs, tankers):
+    """TEMPORARY mirror of SIGNATURES §4 until feat/w2-algorithms merges.
+
+    Largest tanker first, one tanker per request per call, a used tanker
+    is not reusable within the call, partial fulfilment is explicit.
+    """
+    pool = sorted(tankers, key=lambda t: t["capacity_l"], reverse=True)
+    used, out = set(), []
+    for req in reqs:                       # requests arrive ranked
+        planned = req["required_volume_l"]
+        if planned <= 0:
+            continue
+        tanker = next(
+            (t for t in pool
+             if t["id"] not in used and t["status"] == "available"), None)
+        if tanker is None:                 # no capacity left at all
+            break
+        used.add(tanker["id"])
+        allocated = min(planned, tanker["capacity_l"])
+        out.append({
+            "request_id": req["id"],
+            "tanker_id": tanker["id"],
+            "planned_l": planned,
+            "allocated_l": allocated,
+            "fulfilled": allocated == planned,
+            "pending_l": planned - allocated,
+        })
+    return out
+
+
+def _road_graph():
+    """Seeded 25-node / 40-edge graph (SIGNATURES §5).
+
+    The provider is confirmed via HANDOFF.md (W4 -> W1/W2); this probes
+    the two plausible homes of a builder. Returns None until one exists
+    so pre-integration runs store NULL routes instead of crashing.
+    """
+    import importlib
+
+    for module_name, attr in (("app.core.seed", "build_road_graph"),
+                              ("app.core.seed", "road_graph"),
+                              ("algorithms.road_graph", "seeded_graph")):
+        try:
+            builder = getattr(importlib.import_module(module_name), attr)
+            return builder()
+        except (ImportError, AttributeError):
+            continue
+    return None
+
+
+def _route_for(tanker_row, locality_name):
+    """Dijkstra route depot -> locality (SIGNATURES §5), simulated data.
+
+    Returns (route_path, route_km) or (None, None) when W2's Dijkstra or
+    the seeded graph is not available yet, or the node is unreachable.
+    Never presented as live GPS.
+    """
+    try:
+        from algorithms.road_graph import shortest_path
+
+        graph = _road_graph()
+        if graph is None:
+            return None, None
+        src = tanker_row["base_node"] or "depot"
+        dst = locality_name.strip().lower()
+        path, dist = shortest_path(graph, src, dst)
+        if not path or dist == float("inf"):
+            return None, None
+        return ",".join(str(n) for n in path), round(float(dist), 2)
+    except (ImportError, NotImplementedError):
+        return None, None
+
+
+def _persist_allocations(matches):
+    """Write allocations to the DB — API.md §Admin auto-allocate step 3.
+
+    Per match: insert a `deliveries` row (status `prioritized`), set the
+    tanker `assigned`, set the request `allocated` (or `partial` when
+    pending_l > 0) and append audit event `allocated`.
+    Returns (allocations, partial) exactly as API.md documents.
+    """
+    db = get_db()
+    results, partials = [], []
+    for match in matches:
+        request_id = match["request_id"]
+        tanker_id = match["tanker_id"]
+        planned = int(match["planned_l"])
+        allocated = int(match["allocated_l"])
+        pending = int(match.get("pending_l", planned - allocated))
+        fulfilled = bool(match.get("fulfilled", allocated == planned))
+
+        req = db.execute(
+            "SELECT r.*, l.name AS locality FROM requests r "
+            "JOIN localities l ON l.id = r.locality_id WHERE r.id = ?",
+            (request_id,)).fetchone()
+        tanker = db.execute("SELECT * FROM tankers WHERE id = ?",
+                            (tanker_id,)).fetchone()
+        if req is None or tanker is None or allocated <= 0:
+            continue                        # nothing to record
+
+        route_path, route_km = _route_for(tanker, req["locality"])
+        cur = db.execute(
+            "INSERT INTO deliveries (request_id, tanker_id, "
+            "planned_volume_l, allocated_volume_l, status, route_path, "
+            "route_distance_km) VALUES (?, ?, ?, ?, 'prioritized', ?, ?)",
+            (request_id, tanker_id, planned, allocated,
+             route_path, route_km))
+        delivery_id = cur.lastrowid
+
+        db.execute("UPDATE tankers SET status = 'assigned' WHERE id = ?",
+                   (tanker_id,))
+        db.execute(
+            "UPDATE requests SET status = ?, updated_at = datetime('now') "
+            "WHERE id = ?",
+            ("partial" if pending > 0 else "allocated", request_id))
+
+        detail = f"tanker {tanker['reg_no']}: {allocated}/{planned} L"
+        if pending > 0:
+            detail += f", {pending} L pending"
+        if route_path:
+            detail += f", route {route_path} ({route_km} km)"
+        db.execute(
+            "INSERT INTO audit_log (request_id, delivery_id, event, detail)"
+            " VALUES (?, ?, 'allocated', ?)",
+            (request_id, delivery_id, detail))
+
+        results.append({
+            "request_id": request_id,
+            "tanker_id": tanker_id,
+            "tanker_reg": tanker["reg_no"],
+            "planned_l": planned,
+            "allocated_l": allocated,
+            "fulfilled": fulfilled,
+            "pending_l": pending,
+            "route_path": route_path,
+            "route_distance_km": route_km,
+        })
+        if pending > 0:
+            partials.append({"request_id": request_id, "pending_l": pending})
+    db.commit()
+    return results, partials
+
+
+def _auto_allocate():
+    """Greedy match over the ranked board (API.md §Admin steps 1-5)."""
+    db = get_db()
+    ranked = _ranked_requests(ALLOCATABLE_STATUSES)
+    reqs = []
+    for req in ranked:
+        remaining = _remaining_demand(
+            db, req["id"], req["required_volume_l"], req["status"])
+        if remaining <= 0:      # already fully covered elsewhere
+            continue
+        reqs.append({**req, "required_volume_l": remaining})
+
+    tankers = [_tanker_dict(r) for r in db.execute(
+        "SELECT * FROM tankers WHERE status = 'available' "
+        "ORDER BY capacity_l DESC").fetchall()]
+
+    matches = _greedy_match(reqs, tankers) if reqs and tankers else []
+    allocations, partials = _persist_allocations(matches)
+    return jsonify({"allocations": allocations, "partial": partials})
+
+
+def _manual_allocate(data):
+    """Explicit request + tanker pair (API.md §Admin allocate)."""
+    request_id = data.get("request_id")
+    tanker_id = data.get("tanker_id")
+    if not isinstance(request_id, int) or isinstance(request_id, bool):
+        return _err("request_id is required and must be an integer",
+                    "request_id")
+    if not isinstance(tanker_id, int) or isinstance(tanker_id, bool):
+        return _err("tanker_id is required and must be an integer",
+                    "tanker_id")
+
+    db = get_db()
+    req_row = db.execute(
+        "SELECT r.*, l.name AS locality FROM requests r "
+        "JOIN localities l ON l.id = r.locality_id WHERE r.id = ?",
+        (request_id,)).fetchone()
+    if req_row is None:
+        return _err("request not found", "request_id", 404)
+    tanker_row = db.execute("SELECT * FROM tankers WHERE id = ?",
+                            (tanker_id,)).fetchone()
+    if tanker_row is None:
+        return _err("tanker not found", "tanker_id", 404)
+    if req_row["status"] not in ALLOCATABLE_STATUSES:
+        return _err(f"request is not awaiting allocation "
+                    f"(status: {req_row['status']})", "request_id", 409)
+    if tanker_row["status"] != "available":
+        return _err(f"tanker is not available "
+                    f"(status: {tanker_row['status']})", "tanker_id", 409)
+
+    remaining = _remaining_demand(
+        db, request_id, req_row["required_volume_l"], req_row["status"])
+    if remaining <= 0:
+        return _err("request is already fully covered", "request_id", 409)
+
+    req = _request_dict(req_row)
+    req["required_volume_l"] = remaining
+    matches = _greedy_match([req], [_tanker_dict(tanker_row)])
+    allocations, partials = _persist_allocations(matches)
+    return jsonify({"allocations": allocations, "partial": partials})
+
+
+@admin_bp.route("/api/admin/allocate", methods=["POST"])
+@login_required
+@role_required("admin")
+def api_allocate():
+    """POST {mode:'auto'} or {mode:'manual', request_id, tanker_id}."""
+    data = request.get_json(silent=True) or {}
+    mode = data.get("mode")
+    if mode == "auto":
+        return _auto_allocate()
+    if mode == "manual":
+        return _manual_allocate(data)
+    return _err("mode must be 'auto' or 'manual'", "mode")

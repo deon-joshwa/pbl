@@ -229,6 +229,8 @@ async function loadFleet() {
     if (!rows.length) {
       setState("fleet", "empty", "No tankers registered",
         "Seed data registers 3 tankers (3,000 / 6,000 / 10,000 L).");
+      $("manual-tanker").innerHTML =
+        `<option value="">— no tankers available —</option>`;
       return;
     }
     $("fleet-body").innerHTML = rows.map((t) => `
@@ -250,6 +252,20 @@ async function loadFleet() {
     $("fleet-body").querySelectorAll(".fleet-status").forEach((sel) => {
       sel.addEventListener("change", () => patchTankerStatus(sel));
     });
+
+    // manual-allocation tanker dropdown: available tankers only
+    const tankerSel = $("manual-tanker");
+    const picked = tankerSel.value;
+    const available = rows.filter((t) => t.status === "available");
+    tankerSel.innerHTML = available.length
+      ? `<option value="">— select an available tanker —</option>` +
+        available.map((t) =>
+          `<option value="${t.id}">${esc(t.reg_no)} · ` +
+          `${litres(t.capacity_l)}</option>`).join("")
+      : `<option value="">— no tankers available —</option>`;
+    if (picked && available.some((t) => String(t.id) === picked)) {
+      tankerSel.value = picked;
+    }
   } catch (err) {
     setState("fleet", "error", "Couldn't load the fleet",
       err.message, loadFleet);
@@ -314,9 +330,113 @@ async function loadDeliveries() {
   }
 }
 
+// ---------- allocation ------------------------------------------------------
+/** Render the {allocations, partial} response — partials are explicit. */
+function renderAllocResult(data) {
+  const box = $("alloc-result");
+  const allocs = data.allocations || [];
+  const partials = data.partial || [];
+  box.classList.remove("hidden");
+  if (!allocs.length && !partials.length) {
+    box.className = "alert alert-info";
+    box.textContent = "Nothing to allocate — no pending requests or " +
+      "no available tankers.";
+    return;
+  }
+  let html = `<div class="state-title">Allocation result</div>`;
+  html += allocs.map((a) => {
+    const covered = `${litres(a.allocated_l)} of ${litres(a.planned_l)} covered`;
+    const pending = a.fulfilled
+      ? "" : ` · <strong>${litres(a.pending_l)} pending</strong>`;
+    const route = a.route_path
+      ? ` · <span class="mono small">${esc(a.route_path)}` +
+        (a.route_distance_km != null
+          ? ` (${Number(a.route_distance_km).toFixed(1)} km)` : "") +
+        `</span>`
+      : "";
+    return `<div>• Request #${a.request_id} → ` +
+      `<span class="mono">${esc(a.tanker_reg)}</span>: ` +
+      `${covered}${pending}${route}</div>`;
+  });
+  if (partials.length) {
+    html += `<div style="color:#b26a00;"><strong>⚠ ${partials.length}` +
+      ` request(s) still pending</strong> — they stay on the ranked ` +
+      `board for re-allocation.</div>`;
+  }
+  box.className = "alert alert-info";
+  box.innerHTML = html;
+}
+
+const FIELD_ERROR_BOX = {
+  request_id: "manual-request-error",
+  tanker_id: "manual-tanker-error",
+};
+
+async function postAllocate(payload, button) {
+  button.disabled = true;
+  ["auto-error", "manual-request-error", "manual-tanker-error"]
+    .forEach((id) => { $(id).textContent = ""; });
+  showAlert("page-alert", "error", "");
+  try {
+    const data = await getJSON("/api/admin/allocate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    renderAllocResult(data);
+    showAlert("page-alert", "success",
+      `Allocation saved — ${data.allocations.length} tanker run(s).`);
+    await Promise.all([
+      loadStats(), loadBoard(), loadQueue(), loadFleet(), loadDeliveries(),
+    ]);
+  } catch (err) {
+    const boxId = err.field && FIELD_ERROR_BOX[err.field];
+    if (boxId) {
+      $(boxId).textContent = err.message;
+    } else if (payload.mode === "auto") {
+      $("auto-error").textContent = err.message;
+    } else {
+      showAlert("page-alert", "error", err.message);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function wireAllocationControls() {
+  $("btn-auto").addEventListener("click", () => {
+    postAllocate({ mode: "auto" }, $("btn-auto"));
+  });
+
+  $("btn-manual").addEventListener("click", () => {
+    const requestSel = $("manual-request");
+    const tankerSel = $("manual-tanker");
+    let ok = true;
+    $("manual-request-error").textContent = "";
+    $("manual-tanker-error").textContent = "";
+    if (!requestSel.value) {
+      $("manual-request-error").textContent =
+        "Select a request to allocate.";
+      ok = false;
+    }
+    if (!tankerSel.value) {
+      $("manual-tanker-error").textContent =
+        "Select an available tanker.";
+      ok = false;
+    }
+    if (!ok) return;
+    postAllocate({
+      mode: "manual",
+      request_id: Number(requestSel.value),
+      tanker_id: Number(tankerSel.value),
+    }, $("btn-manual"));
+  });
+}
+
 // ---------- boot -----------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
   refreshManualOptions();
+  wireAllocationControls();
   Promise.all([
     loadStats(), loadBoard(), loadQueue(), loadFleet(), loadDeliveries(),
   ]).catch(() => {
