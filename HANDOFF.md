@@ -19,3 +19,8 @@
 - [ ] Request: Contracts (`API.md`, `SIGNATURES.md`, `schema.sql`) and
   shared UI (`base.html`, `tokens.css`) are frozen. Propose changes here only.
 - Status: ACCEPTED (by default â€” silence = agreed)
+
+## 2026-12-04 — From: W1/Mayank — To: W3/Mayur (FYI for all)
+- [ ] FYI: W1's root-route fallback (`app/main.py`, `main_bp`) registers `GET /` only when no other blueprint has claimed it (checked at startup in `create_app`). When W3's resident dashboard adds `GET /` (blueprint without `url_prefix`), it wins automatically — no conflict, no action needed. Until then `/` shows a W1 placeholder for signed-in residents and redirects anonymous visitors to `/login` per API.md §Static.
+- [ ] FYI: `POST /register` creates **resident** accounts only; `role=operator|admin` returns `400 {error, field:"role"}` per API.md ("admin/operator roles come from seed data only"). Omitted role defaults to `resident`.
+- Status: ACCEPTED (informational — no response required)
