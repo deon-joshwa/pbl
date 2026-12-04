@@ -50,24 +50,6 @@ def index():
     return render_template("home.html", locality=locality)
 
 
-@main_bp.route("/healthz")
-def healthz():
-    """Liveness probe - returns 200 if process is alive."""
-    return jsonify({"status": "ok"}), 200
-
-
-@main_bp.route("/readyz")
-def readyz():
-    """Readiness probe - returns 200 if DB and Redis are reachable."""
-    try:
-        # Check database connectivity
-        get_db().execute("SELECT 1").fetchone()
-        # Check Redis connectivity (optional - will be checked if REDIS_URL is set)
-        return jsonify({"status": "ready"}), 200
-    except Exception as e:
-        return jsonify({"status": "not ready", "error": str(e)}), 503
-
-
 def _custom_description(exc):
     """A description set via abort(code, description=...) differs from the
     class default — prefer it over our fixed message."""

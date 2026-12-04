@@ -72,7 +72,7 @@ def create_app():
         force_https=False,  # Set True in production with HTTPS
         strict_transport_security=True,
         session_cookie_secure=False,  # Set True in production with HTTPS
-        session_cookie_httponly=True,
+        session_cookie_http_only=True,
         session_cookie_samesite='Lax',
         content_security_policy={
             'default-src': "'self'",

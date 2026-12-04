@@ -56,6 +56,25 @@ from app.core.security import (
 
 auth_bp = Blueprint("auth", __name__)
 
+
+@auth_bp.route("/healthz")
+def healthz():
+    """Liveness probe - returns 200 if process is alive."""
+    return jsonify({"status": "ok"}), 200
+
+
+@auth_bp.route("/readyz")
+def readyz():
+    """Readiness probe - returns 200 if DB and Redis are reachable."""
+    try:
+        # Check database connectivity
+        get_db().execute("SELECT 1").fetchone()
+        # Check Redis connectivity (optional - will be checked if REDIS_URL is set)
+        return jsonify({"status": "ready"}), 200
+    except Exception as e:
+        return jsonify({"status": "not ready", "error": str(e)}), 503
+
+
 # ---- Validation rules (API.md §Auth) ----
 USERNAME_RE = re.compile(r"^[a-z0-9_-]{3,32}$")
 PASSWORD_MIN = 6
