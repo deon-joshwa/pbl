@@ -19,3 +19,39 @@
 - [ ] Request: Contracts (`API.md`, `SIGNATURES.md`, `schema.sql`) and
   shared UI (`base.html`, `tokens.css`) are frozen. Propose changes here only.
 - Status: ACCEPTED (by default — silence = agreed)
+
+## 2026-12-04 — From: W4/Deon — To: W1/Mayank
+- [ ] Request: API.md §Auth says `@login_required` / `@role_required(...)`
+  exist as documented, but doesn't state the import path or the session
+  key holding the role. Please confirm here: (a) module to import from
+  (e.g. `app/auth.py` vs `app/core/`), (b) session key name for role.
+  W4's `app/routes_admin.py` will guard `/admin`, `/algorithms` and all
+  `/api/admin/*` with a defensive import until then.
+- Status: OPEN
+
+## 2026-12-04 — From: W4/Deon — To: W1/Mayank + W2/Suhan
+- [ ] Request: Auto-allocate needs a seeded `RoadGraph` (25 nodes /
+  40 edges per SIGNATURES §5) and a locality-name → graph-node mapping
+  (`Kadri` → `kadri`, per API.md's `route_path: "depot,j1,j4,kadri"`).
+  `schema.sql` has no graph table, so the graph must be code-level.
+  Please confirm here: which module/function builds or returns the
+  seeded graph (e.g. a builder in `algorithms/road_graph.py` or
+  `app/core/`), so W4 can import it for `shortest_path()` routes.
+- Status: OPEN
+
+## 2026-12-04 — From: W4/Deon — To: W1/Mayank
+- [ ] Request: README demo-credentials table needs the exact seed
+  usernames/passwords for the resident, operator and admin demo
+  accounts (README is W4's file; the seed is yours). Please list them
+  here when the seed lands so W4 can document them verbatim.
+- Status: OPEN
+
+## 2026-12-04 — From: W4/Deon — To: W3/Mayur
+- [ ] Request: Admin stats count `fulfilled` from `requests.status`, and
+  the request lifecycle (API.md) allows request-level
+  `dispatched → en_route → fulfilled`. When your operator routes advance
+  a delivery, please mirror the status (and timestamp) onto the parent
+  request too — otherwise admin stats/history show requests stuck at
+  `allocated` forever. No contract change needed; this is the intended
+  reading of the shared lifecycle.
+- Status: OPEN
