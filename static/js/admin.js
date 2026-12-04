@@ -373,7 +373,9 @@ const FIELD_ERROR_BOX = {
 };
 
 async function postAllocate(payload, button) {
+  const originalLabel = button.textContent;
   button.disabled = true;
+  button.textContent = "Allocating…";
   ["auto-error", "manual-request-error", "manual-tanker-error"]
     .forEach((id) => { $(id).textContent = ""; });
   showAlert("page-alert", "error", "");
@@ -399,6 +401,7 @@ async function postAllocate(payload, button) {
       showAlert("page-alert", "error", err.message);
     }
   } finally {
+    button.textContent = originalLabel;
     button.disabled = false;
   }
 }
@@ -444,7 +447,9 @@ async function exportCsv() {
     return;
   }
   const btn = $("btn-csv");
+  const originalLabel = btn.textContent;
   btn.disabled = true;
+  btn.textContent = "Exporting…";
   try {
     const params = new URLSearchParams();
     if (from) params.set("from", from);
@@ -473,6 +478,7 @@ async function exportCsv() {
   } catch (err) {
     errorBox.textContent = err.message;
   } finally {
+    btn.textContent = originalLabel;
     btn.disabled = false;
   }
 }
