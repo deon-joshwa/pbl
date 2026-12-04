@@ -85,6 +85,26 @@ You are Deon's AI agent. Need a change outside your zone? Append to
 - All pages extend `templates/base.html`
 - Status pills: Requested → Prioritized → Dispatched → En route → Fulfilled
 
+## Integration — you merge Mayur's branch, then your own (you're last)
+
+When I say **"merge w3"** (Mayur's PR is ready), run exactly:
+
+```bash
+git fetch origin
+git checkout main && git pull origin main
+git merge feat/w3-portals --no-edit
+python run.py   # smoke test: all 3 portals, then Ctrl+C
+git push origin main
+git checkout feat/w4-admin && git merge main --no-edit && git push
+```
+
+When your own work is done and I say **"merge w4 — final"**, run the
+same block with `feat/w4-admin`, then do the **full verification**:
+submit request → rank → auto-allocate → operator delivers → record in
+history → CSV export → restart server → data persists. Report the
+final status. If any merge conflicts: keep contracts intact, tell me
+what you fixed.
+
 ## Done when
 
 Full workflow verified: submit (as resident) → see rank → auto-allocate

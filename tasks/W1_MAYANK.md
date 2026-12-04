@@ -62,8 +62,27 @@ outside your zone? Append to `HANDOFF.md` — never edit others' files.
 6. **Error handlers**: JSON 400/401/403/404/409 with `{error, field?}`,
    HTML fallback page.
 
+## Integration — you merge Suhan's branch (2nd in line)
+
+When I tell you **"merge w2"** (Suhan's PR is ready), run exactly:
+
+```bash
+git fetch origin
+git checkout main && git pull origin main
+git merge feat/w2-algorithms --no-edit
+python run.py   # smoke test: login page loads, then Ctrl+C
+git push origin main
+git checkout feat/w1-core && git merge main --no-edit && git push
+```
+
+If the merge conflicts: someone crossed zones — inspect both sides,
+keep the contract (API.md/SIGNATURES.md) intact, and tell me what you
+fixed. Continue your own work on `feat/w1-core` afterward.
+
 ## Done when
 
 `python run.py` → all three demo logins work → register a new resident
 works → restart server → data still there. Report:
-`PR feat/w1-core ready to merge`.
+`PR feat/w1-core ready to merge` — then wait for my **"merge w1"**
+command and repeat the integration block above with
+`feat/w1-core` in place of `feat/w2-algorithms` (Mayur runs that one).

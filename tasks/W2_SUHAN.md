@@ -67,8 +67,17 @@ structure fits this operation** (graded requirement):
 - Include edge cases: empty queue, extract from empty heap, unreachable
   node, partial allocation, duplicate timestamps in BST
 
+## Integration — you are FIRST, so nobody merges for you
+
+Your branch is merged by Mayank's agent when I tell him **"merge w2"**.
+Your job: keep `feat/w2-algorithms` green and ready — all tests
+passing, pushed, no conflicts with `main`. If `main` changes before
+your merge, run `git pull origin main` and resolve quickly (you own
+`algorithms/**` and `tests/**` only).
+
 ## Done when
 
 All tests green, stubs replaced with real implementations, docstrings
 explain each structure's justification. Report:
-`PR feat/w2-algorithms ready to merge`.
+`PR feat/w2-algorithms ready to merge` — and stay available until I
+confirm the merge landed.

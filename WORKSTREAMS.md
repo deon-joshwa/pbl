@@ -74,11 +74,19 @@ git push -u origin feat/wN-<track>     # push often
 ```
 
 **Integration — merge order is fixed: Suhan → Mayank → Mayur → Deon**
-1. One PR/merge at a time into `main`
-2. After every merge run the smoke test:
+**and each merge is run by the NEXT person's AI agent — nobody merges
+by hand.** Deon only sends a chat message: "merge w2" → Mayank's agent
+runs the merge block (in `tasks/W1_MAYANK.md`), smoke tests, pushes
+main, syncs its own branch. Then "merge w1" → Mayur's agent, "merge w3"
+→ Deon's agent, "merge w4 — final" → Deon's agent + full verification.
+1. One merge at a time into `main` (fetch → checkout main → merge
+   `feat/wN-*` → smoke test → push → sync own branch)
+2. Smoke test after every merge:
    `python run.py` → login as resident / operator / admin → all three homepages load
-3. Everyone else: `git pull origin main`, then continue
-4. If a merge conflicts: someone crossed zones — fix the boundary, don't pick sides blindly
+3. Everyone else: `git pull origin main` (their agent does this via
+   the integration block), then continue
+4. If a merge conflicts: someone crossed zones — fix the boundary,
+   keep `API.md`/`SIGNATURES.md` intact, report what was fixed
 
 ---
 

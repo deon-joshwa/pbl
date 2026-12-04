@@ -72,9 +72,28 @@ your zone? Append to `HANDOFF.md` — never edit others' files.
 - All pages extend `templates/base.html`
 - Simulated-data framing only — never imply live GPS/municipal data
 
+## Integration — you merge Mayank's branch (3rd in line)
+
+When I tell you **"merge w1"** (Mayank's PR is ready), run exactly:
+
+```bash
+git fetch origin
+git checkout main && git pull origin main
+git merge feat/w1-core --no-edit
+python run.py   # smoke test: all 3 demo logins work, then Ctrl+C
+git push origin main
+git checkout feat/w3-portals && git merge main --no-edit && git push
+```
+
+If the merge conflicts: someone crossed zones — inspect both sides,
+keep the contract (API.md/SIGNATURES.md) intact, and tell me what you
+fixed. Continue your own work on `feat/w3-portals` afterward.
+
 ## Done when
 
 Login as `resident-demo` → submit a request → see it ranked with
 tracker → login as `operator-demo` → see assignment + route → advance
 status to fulfilled with volume + confirmation. Report:
-`PR feat/w3-portals ready to merge`.
+`PR feat/w3-portals ready to merge` — then wait for my **"merge w3"**
+command and run the integration block above with `feat/w3-portals`
+(Deon runs that one).
