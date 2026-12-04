@@ -1,0 +1,64 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.coverage
+*.cover
+*.egg-info
+dist
+build
+
+# Virtual environments
+.env
+.venv
+venv
+env
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/*.log
+*.log
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Test outputs
+.coverage
+htmlcov
+.tox
+
+# Build artifacts
+*.egg
+dist
+build
+
+# IDE config
+.vscode/*
+!.vscode/launch.json
+.idea/*
+
+# Documentation
+*.md
+!README.md
+
+# Temporary files
+*.tmp
+*.temp
+*.swp

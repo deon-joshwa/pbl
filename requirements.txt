@@ -1,1 +1,9 @@
 flask
+pyjwt
+prometheus-client
+prometheus-flask-exporter
+flask-talisman
+flask-wtf
+redis
+alembic
+gunicorn

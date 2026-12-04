@@ -9,12 +9,16 @@ Responsibilities:
   - wires JSON/HTML error handlers (400/401/403/404/409)
   - runs the idempotent seed on startup (10 localities, 3 tankers,
     25-node/40-edge graph as data, 3 demo accounts)
+  - runs Alembic migrations on startup
+  - configures security headers, metrics, structured logging
 """
 import os
 import sqlite3
 from pathlib import Path
 
 from flask import Flask, g
+from flask_talisman import Talisman
+from prometheus_flask_exporter import PrometheusMetrics
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = BASE_DIR / "aqua.db"
@@ -62,6 +66,27 @@ def create_app():
     app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-only-change-me")
     app.config["DATABASE"] = str(DB_PATH)
 
+    # Security headers
+    Talisman(
+        app,
+        force_https=False,  # Set True in production with HTTPS
+        strict_transport_security=True,
+        session_cookie_secure=False,  # Set True in production with HTTPS
+        session_cookie_httponly=True,
+        session_cookie_samesite='Lax',
+        content_security_policy={
+            'default-src': "'self'",
+            'script-src': "'self' 'unsafe-inline'",
+            'style-src': "'self' 'unsafe-inline'",
+            'img-src': "'self' data:",
+            'font-src': "'self'",
+        },
+    )
+
+    # Prometheus metrics
+    metrics = PrometheusMetrics(app)
+    metrics.info('app_info', 'AquaPriority application info', version='1.0.0')
+
     app.teardown_appcontext(close_db)
 
     # Blueprints. Portal blueprints register FIRST so W3's resident
@@ -91,6 +116,15 @@ def create_app():
         init_db()
         from app.core.seed import seed_db
         seed_db(get_db())  # closed by close_db() teardown
+
+        # Run Alembic migrations
+        try:
+            from alembic.config import Config
+            from alembic import command
+            alembic_cfg = Config(str(BASE_DIR / "alembic.ini"))
+            command.upgrade(alembic_cfg, "head")
+        except Exception as e:
+            app.logger.warning(f"Alembic migration failed: {e}")
 
         # Initialise in-memory DSA structures (Hash Map + BST)
         from app.core.dsa import init_dsa
