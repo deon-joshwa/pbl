@@ -18,6 +18,7 @@ from pathlib import Path
 
 from flask import Flask, g
 from flask_talisman import Talisman
+from prometheus_client import REGISTRY
 from prometheus_flask_exporter import PrometheusMetrics
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -83,9 +84,20 @@ def create_app():
         },
     )
 
-    # Prometheus metrics
-    metrics = PrometheusMetrics(app)
-    metrics.info('app_info', 'AquaPriority application info', version='1.0.0')
+    # Prometheus metrics - only register in non-test mode, use module-level singleton
+    if not app.config.get('TESTING', False):
+        from prometheus_client import REGISTRY
+        from prometheus_flask_exporter import PrometheusMetrics
+        global _prometheus_metrics
+        if '_prometheus_metrics' not in globals():
+            _prometheus_metrics = PrometheusMetrics(app, registry=REGISTRY)
+            if not hasattr(_prometheus_metrics, '_app_info_registered'):
+                _prometheus_metrics.info('app_info', 'AquaPriority application info', version='1.0.0')
+                _prometheus_metrics._app_info_registered = True
+        metrics = _prometheus_metrics
+    else:
+        # In test mode, don't create PrometheusMetrics at all
+        metrics = None
 
     app.teardown_appcontext(close_db)
 

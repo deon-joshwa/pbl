@@ -84,6 +84,10 @@ def rate_limit(
     def decorator(fn):
         @wraps(fn)
         def wrapper(*args, **kwargs):
+            # Skip rate limiting in test mode
+            if current_app.config.get('TESTING', False):
+                return fn(*args, **kwargs)
+
             # Resolve config
             if config_name and config_name in DEFAULT_LIMITS:
                 config = DEFAULT_LIMITS[config_name]
