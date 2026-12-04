@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Algorithms{% endblock %}
+
+{% block nav %}
+<a href="/admin">Dashboard</a>
+<a href="/algorithms" class="active">Algorithms</a>
+<form method="post" action="/logout" style="display:inline;">
+  <button type="submit"
+    style="background:transparent;border:1px solid rgba(255,255,255,.55);color:#fff;padding:6px 12px;border-radius:6px;font-family:inherit;font-size:14px;cursor:pointer;">
+    Sign out
+  </button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <h1 class="page-title">Algorithms in AquaPriority</h1>
+  <p class="page-subtitle">
+    The seven data structures behind the system —
+    <strong>simulated</strong> examples, not live municipal records.
+  </p>
+  <div class="card">
+    <div class="state">
+      <div class="state-icon">🚧</div>
+      <div class="state-title">Full write-up coming with W4 chunk 6</div>
+      <div>All 7 structures, complexities and worked examples land here.</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% block title %}Admin dashboard{% endblock %}
+
+{% block nav %}
+<a href="/admin" class="active">Dashboard</a>
+<a href="/algorithms">Algorithms</a>
+<form method="post" action="/logout" style="display:inline;">
+  <button type="submit"
+    style="background:transparent;border:1px solid rgba(255,255,255,.55);color:#fff;padding:6px 12px;border-radius:6px;font-family:inherit;font-size:14px;cursor:pointer;">
+    Sign out
+  </button>
+</form>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <h1 class="page-title">Municipal admin dashboard</h1>
+  <p class="page-subtitle">
+    Ranking · allocation · fleet · delivery monitoring —
+    <strong>simulated</strong> Mangaluru data, not live municipal records.
+  </p>
+
+  <!-- Page-level alerts (allocation results, API errors) -->
+  <div id="page-alert" class="hidden" role="alert"></div>
+
+  <!-- ===== Stats row ===== -->
+  <div class="grid grid-3 mb-4" id="stats-row">
+    <div class="card">
+      <div class="stat-value" data-stat="requests_total">—</div>
+      <div class="stat-label">Total requests</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" data-stat="pending">—</div>
+      <div class="stat-label">Pending allocation</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" data-stat="active_deliveries">—</div>
+      <div class="stat-label">Active deliveries</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" data-stat="fulfilled">—</div>
+      <div class="stat-label">Requests fulfilled</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" data-stat="fleet_available">—</div>
+      <div class="stat-label">Tankers available</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" data-stat="litres_delivered">—</div>
+      <div class="stat-label">Litres delivered</div>
+    </div>
+  </div>
+
+  <!-- ===== Ranked request board (max heap order) ===== -->
+  <div class="card mb-4" id="card-board">
+    <div class="card-title">
+      Ranked request board
+      <span class="badge badge-blue">max heap · priority desc</span>
+    </div>
+    <div class="state" id="board-state">
+      <div class="spinner"></div>
+      <div class="state-title">Loading ranked requests…</div>
+    </div>
+    <div class="table-wrap hidden" id="board-table">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>#</th><th>Req</th><th>Locality</th><th>Volume</th>
+            <th>Wait</th><th>Severity</th><th>Score</th><th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="board-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="grid grid-2 mb-4">
+    <!-- ===== FIFO intake queue ===== -->
+    <div class="card" id="card-queue">
+      <div class="card-title">
+        Intake queue
+        <span class="badge badge-yellow">FIFO · arrival order</span>
+      </div>
+      <div class="state" id="queue-state">
+        <div class="spinner"></div>
+        <div class="state-title">Loading intake queue…</div>
+      </div>
+      <div class="table-wrap hidden" id="queue-table">
+        <table class="data">
+          <thead>
+            <tr><th>#</th><th>Req</th><th>Locality</th><th>Submitted</th><th>Status</th></tr>
+          </thead>
+          <tbody id="queue-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ===== Fleet management ===== -->
+    <div class="card" id="card-fleet">
+      <div class="card-title">
+        Fleet
+        <span class="badge badge-green">3 tankers</span>
+      </div>
+      <div id="fleet-alert" class="hidden" role="alert"></div>
+      <div class="state" id="fleet-state">
+        <div class="spinner"></div>
+        <div class="state-title">Loading fleet…</div>
+      </div>
+      <div class="table-wrap hidden" id="fleet-table">
+        <table class="data">
+          <thead>
+            <tr><th>Tanker</th><th>Capacity</th><th>Driver</th><th>Status</th></tr>
+          </thead>
+          <tbody id="fleet-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Allocation ===== -->
+  <div class="card mb-4" id="card-allocate">
+    <div class="card-title">
+      Allocate tankers
+      <span class="badge badge-blue">greedy · Dijkstra route</span>
+    </div>
+    <div class="grid grid-2">
+      <!-- Auto -->
+      <div>
+        <p class="muted mb-3">
+          Auto: greedy first-fit decreasing over the ranked board —
+          largest available tanker to the most urgent request. Partial
+          fulfilment is recorded explicitly (covered vs pending litres).
+        </p>
+        <button class="btn btn-primary" id="btn-auto" type="button">
+          Auto-allocate now
+        </button>
+        <div class="field-error" id="auto-error"></div>
+      </div>
+      <!-- Manual -->
+      <div>
+        <div class="field">
+          <label for="manual-request">Request</label>
+          <select class="input" id="manual-request">
+            <option value="">— select a pending request —</option>
+          </select>
+          <div class="field-error" id="manual-request-error"></div>
+        </div>
+        <div class="field">
+          <label for="manual-tanker">Tanker</label>
+          <select class="input" id="manual-tanker">
+            <option value="">— select an available tanker —</option>
+          </select>
+          <div class="field-error" id="manual-tanker-error"></div>
+        </div>
+        <button class="btn btn-secondary" id="btn-manual" type="button">
+          Allocate manually
+        </button>
+      </div>
+    </div>
+    <div id="alloc-result" class="hidden mt-0"></div>
+  </div>
+
+  <!-- ===== Active delivery monitor ===== -->
+  <div class="card mb-4" id="card-deliveries">
+    <div class="card-title">
+      Delivery monitor
+      <span class="badge badge-blue">active + recent</span>
+    </div>
+    <div class="state" id="deliveries-state">
+      <div class="spinner"></div>
+      <div class="state-title">Loading deliveries…</div>
+    </div>
+    <div class="table-wrap hidden" id="deliveries-table">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Del</th><th>Req</th><th>Tanker</th><th>Planned</th>
+            <th>Allocated</th><th>Route</th><th>Status</th><th>Assigned</th>
+            <th>Delivered</th>
+          </tr>
+        </thead>
+        <tbody id="deliveries-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== CSV report ===== -->
+  <div class="card" id="card-report">
+    <div class="card-title">
+      Report export
+      <span class="badge badge-green">CSV</span>
+    </div>
+    <p class="muted mb-3">
+      Downloads <span class="mono">aquapriority-report.csv</span> with the
+      API.md columns. Optional date range filters by request submission date.
+    </p>
+    <div class="row">
+      <div class="field mb-0">
+        <label for="report-from">From</label>
+        <input type="date" class="input" id="report-from">
+      </div>
+      <div class="field mb-0">
+        <label for="report-to">To</label>
+        <input type="date" class="input" id="report-to">
+      </div>
+      <div class="field mb-0">
+        <label>&nbsp;</label>
+        <button class="btn btn-primary" id="btn-csv" type="button">
+          Export CSV
+        </button>
+      </div>
+    </div>
+    <div class="field-error" id="report-error"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+{% endblock %}
