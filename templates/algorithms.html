@@ -19,12 +19,365 @@
     The seven data structures behind the system —
     <strong>simulated</strong> examples, not live municipal records.
   </p>
-  <div class="card">
-    <div class="state">
-      <div class="state-icon">🚧</div>
-      <div class="state-title">Full write-up coming with W4 chunk 6</div>
-      <div>All 7 structures, complexities and worked examples land here.</div>
+
+  <!-- ===== 1. Hash Map ===== -->
+  <div class="card mb-4">
+    <div class="card-title">1. Hash Map — Request Store</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>A key-value store with O(1) average insert, lookup, and delete.
+           Collisions resolved by chaining; load factor rehash keeps it fast.</p>
+        <h3>Where used</h3>
+        <p><code>algorithms.hash_store.RequestStore</code> — the canonical
+           registry of every submitted request, keyed by <code>id</code>
+           and by <code>locality</code>.</p>
+        <h3>Why it fits</h3>
+        <p>Fast lookup of any request by ID or locality without scanning
+           the whole collection (SIGNATURES §1 header comment).</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Operation</th><th>Average</th><th>Worst</th></tr></thead>
+          <tbody>
+            <tr><td>put / get / remove</td><td>O(1)</td><td>O(N)</td></tr>
+            <tr><td>by_locality</td><td>O(K)</td><td>O(N)</td></tr>
+          </tbody>
+        </table>
+        <p class="muted small">K = matches for the locality.</p>
+      </div>
     </div>
+  </div>
+
+  <!-- ===== 2. FIFO Queue ===== -->
+  <div class="card mb-4">
+    <div class="card-title">2. FIFO Queue — Intake Queue</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>A first-in-first-out queue implemented as a singly-linked list
+           with head/tail pointers — O(1) enqueue at tail, O(1) dequeue
+           from head, O(1) peek.</p>
+        <h3>Where used</h3>
+        <p><code>algorithms.intake_queue.IntakeQueue</code> — newly
+           submitted requests enter at the tail and leave in arrival
+           order, so nobody's request is skipped (SIGNATURES §2 header).</p>
+        <h3>Why it fits</h3>
+        <p>Fairness: the intake queue is the "waiting room" before the
+           priority heap ranks them. The FIFO order is visible in the
+           Admin <em>Intake queue</em> view.</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Operation</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td>enqueue / dequeue / peek</td><td>O(1)</td></tr>
+            <tr><td>size / is_empty / to_list</td><td>O(1) / O(1) / O(N)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 3. Max Heap ===== -->
+  <div class="card mb-4">
+    <div class="card-title">3. Max Heap — Priority Ranking</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>A binary max-heap over a composite <strong>priority score</strong>
+           (higher = more urgent). Insert, extract-max, and priority
+           update all run in O(log N); peek is O(1). Tie-break: the
+           request with the <strong>longer wait</strong> wins
+           (SIGNATURES §3).</p>
+        <h3>Priority score formula</h3>
+        <pre class="mono" style="background:#f4f6f9;padding:var(--space-3);border-radius:var(--radius-sm);">
+0.5 * severity
++ 0.3 * wait_hours
++ 0.2 * population / 1000
+(rounded to 2 decimals)</pre>
+        <h3>Where used</h3>
+        <p><code>algorithms.priority_heap.PriorityHeap</code> — the
+           <strong>Ranked request board</strong> in the Admin dashboard
+           is a live rendering of <code>to_sorted_list()</code>.</p>
+        <h3>Why it fits</h3>
+        <p>Emergency triage needs the most urgent request instantly
+           (extract-max) with dynamic re-prioritisation as wait-hours
+           grow (update). A sorted list would be O(N) on every change.</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Operation</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td>insert / extract_max / update</td><td>O(log N)</td></tr>
+            <tr><td>peek / len</td><td>O(1)</td></tr>
+            <tr><td>to_sorted_list</td><td>O(N log N)</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Worked example (from the presentation)</h3>
+        <table class="data" style="font-size:13px;">
+          <thead>
+            <tr><th>Req</th><th>Severity</th><th>Wait</th><th>Population</th><th>Score</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>B</td><td>7</td><td>50 h</td><td>800</td><td><strong>18.7</strong></td></tr>
+            <tr><td>A</td><td>9</td><td>30 h</td><td>1,200</td><td><strong>13.7</strong></td></tr>
+            <tr><td>C</td><td>8</td><td>20 h</td><td>2,000</td><td><strong>10.4</strong></td></tr>
+          </tbody>
+        </table>
+        <p class="small muted">
+          Extract order: <strong>B → A → C</strong>. Equal score →
+          longer wait wins (not exercised here). This is exactly what
+           <code>PriorityHeap.to_sorted_list()</code> returns.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 4. Greedy Allocator ===== -->
+  <div class="card mb-4">
+    <div class="card-title">4. Greedy Allocator — First-Fit Decreasing</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>A single-pass greedy matcher:
+           1. Tankers sorted by capacity DESC (10,000 → 6,000 → 3,000 L).
+           2. Requests arrive ALREADY RANKED (heap order, highest first).
+           3. Largest remaining suitable tanker assigned to the top request.
+           4. <strong>Partial fulfilment is explicit</strong> — each
+              allocation records <code>allocated_l</code>,
+              <code>pending_l</code>, and <code>fulfilled</code> flag
+              (SIGNATURES §4).</p>
+        <h3>Where used</h3>
+        <p><code>algorithms.allocation.allocate()</code> — called by the
+           Admin <em>Auto-allocate</em> button and by the manual
+           allocation endpoint. The response body follows the contract
+           exactly.</p>
+        <h3>Why it fits</h3>
+        <p>O(M log M + N·M) is fast enough for 10–100 tankers and
+           100–1,000 requests. The explicit partial records let the
+           operator re-allocate the remainder later without double-
+           counting.</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Step</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td>Sort tankers</td><td>O(M log M)</td></tr>
+            <tr><td>Match each request</td><td>O(N·M)</td></tr>
+            <tr><td>Total</td><td>O(M log M + N·M)</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Worked example (must pass W2 tests)</h3>
+        <table class="data" style="font-size:13px;">
+          <thead>
+            <tr><th>Request (ranked)</th><th>Needed</th><th>Tanker assigned</th><th>Allocated</th><th>Pending</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>B</td><td>9,000 L</td><td>10,000 L</td><td>9,000 L</td><td>0 L ✓</td></tr>
+            <tr><td>A</td><td>5,000 L</td><td>6,000 L</td><td>5,000 L</td><td>0 L ✓</td></tr>
+            <tr><td>C</td><td>3,000 L</td><td>3,000 L</td><td>3,000 L</td><td>0 L ✓</td></tr>
+          </tbody>
+        </table>
+        <p class="small muted">
+          <strong>Unused capacity = 2,000 L</strong> (10,000−9,000 + 6,000−5,000).
+          If C had needed 5,000 L, the 3,000 L tanker would partially
+          cover it (3,000 / 5,000) and C would stay <code>partial</code>
+          with 2,000 L pending for the next allocation round.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 5. Road Graph + Dijkstra ===== -->
+  <div class="card mb-4">
+    <div class="card-title">5. Road Graph + Dijkstra — Shortest Route</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>An undirected weighted graph (<code>RoadGraph</code>) with
+           25 nodes and 40 edges representing a <strong>simulated</strong>
+           Mangaluru road network (SIGNATURES §5). Edge weights = road
+           distance in km. <strong>Dijkstra's algorithm</strong> finds
+           the shortest path from the depot to any locality. Equal-
+           distance ties break by lexicographically smallest path.</p>
+        <h3>Where used</h3>
+        <p><code>algorithms.road_graph.shortest_path()</code> — invoked
+           for every allocation to compute <code>route_path</code> and
+           <code>route_distance_km</code> stored on the delivery record.
+           <em>Never presented as live GPS data.</em></p>
+        <h3>Why it fits</h3>
+        <p>Dijkstra gives O((V+E) log V) single-source shortest paths
+           with non-negative weights — exactly the road-distance model.
+           The seeded network (25 nodes, 40 edges) is tiny, so runtime
+           is sub-millisecond.</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Operation</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td>add_edge / add_node</td><td>O(1)</td></tr>
+            <tr><td>neighbors</td><td>O(deg)</td></tr>
+            <tr><td>shortest_path (Dijkstra)</td><td>O((V+E) log V)</td></tr>
+          </tbody>
+        </table>
+
+        <h3>Dijkstra sample (simulated)</h3>
+        <pre class="mono" style="background:#f4f6f9;padding:var(--space-3);border-radius:var(--radius-sm);">
+Nodes: depot, j1, j2, j3, j4, kadri, pandeshwar, ...
+Edges (km): depot–j1 1.2, j1–j4 0.8, j4–kadri 2.2, ...
+
+shortest_path(graph, "depot", "kadri")
+→ path: ["depot", "j1", "j4", "kadri"]
+→ distance_km: 4.2</pre>
+        <p class="small muted">
+          The Admin delivery monitor shows the comma-separated
+          <code>route_path</code> and <code>route_distance_km</code>
+          for every active delivery.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 6. Linked List (Audit Log) ===== -->
+  <div class="card mb-4">
+    <div class="card-title">6. Linked List — Append-Only Audit Trail</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>A singly-linked list with a tail pointer — <strong>O(1)
+           append</strong>, never modified, never deleted. Traversal
+           yields chronological order (oldest → newest).</p>
+        <h3>Where used</h3>
+        <p><code>algorithms.audit_list.DeliveryLog</code> — every
+           lifecycle event (<code>submitted</code>,
+           <code>prioritized</code>, <code>allocated</code>,
+           <code>dispatched</code>, <code>en_route</code>,
+           <code>fulfilled</code>) is appended once and preserved
+           forever (SIGNATURES §6 header). The DB table
+           <code>audit_log</code> is the persistent backing store.</p>
+        <h3>Why it fits</h3>
+        <p>An audit trail is by definition append-only. Linked-list
+           semantics guarantee O(1) writes without shifting elements,
+           and the chronological order is the natural list order.</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Operation</th><th>Time</th></tr></thead>
+          <tbody>
+            <tr><td>append</td><td>O(1)</td></tr>
+            <tr><td>latest / size</td><td>O(1)</td></tr>
+            <tr><td>to_list</td><td>O(N)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 7. BST (History) ===== -->
+  <div class="card mb-4">
+    <div class="card-title">7. BST — Delivery History by Timestamp</div>
+    <div class="grid grid-2">
+      <div>
+        <h3>What it is</h3>
+        <p>A binary search tree keyed by ISO-8601 timestamp strings
+           (<code>"2026-12-04 09:30:00"</code>). Supports exact lookup
+           and inclusive range queries with results returned in
+           ascending timestamp order (SIGNATURES §7).</p>
+        <h3>Where used</h3>
+        <p><code>algorithms.history_bst.HistoryBST</code> — the
+           historical delivery record search used by the Admin for
+           post-event analysis and the CSV report's date-range filter.</p>
+        <h3>Why it fits</h3>
+        <p>Historical records are naturally queried by time. BST gives
+           O(log K) average lookup and ordered range traversal.
+           <em>Acknowledged limitation (docstring):</em> an unbalanced
+           tree degrades to a list — acceptable for the simulated
+           dataset size.</p>
+      </div>
+      <div>
+        <h3>Complexity</h3>
+        <table class="data" style="font-size:13px;">
+          <thead><tr><th>Operation</th><th>Average</th><th>Worst</th></tr></thead>
+          <tbody>
+            <tr><td>insert</td><td>O(log K)</td><td>O(K)</td></tr>
+            <tr><td>search / search_range</td><td>O(log K)</td><td>O(K)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DSA summary table ===== -->
+  <div class="card">
+    <div class="card-title">DSA Quick Reference</div>
+    <table class="data" style="font-size:13px;">
+      <thead>
+        <tr>
+          <th>Structure</th><th>Purpose in AquaPriority</th>
+          <th>Key Complexity</th><th>SIGNATURES §</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Hash Map (RequestStore)</td>
+          <td>O(1) request lookup by ID / locality</td>
+          <td>O(1) avg</td><td>1</td>
+        </tr>
+        <tr>
+          <td>FIFO Queue (IntakeQueue)</td>
+          <td>Fair arrival-order intake</td>
+          <td>O(1) enq/deq</td><td>2</td>
+        </tr>
+        <tr>
+          <td>Max Heap (PriorityHeap)</td>
+          <td>Dynamic emergency triage ranking</td>
+          <td>O(log N) extract/update</td><td>3</td>
+        </tr>
+        <tr>
+          <td>Greedy Allocator</td>
+          <td>First-fit decreasing tanker assignment</td>
+          <td>O(M log M + N·M)</td><td>4</td>
+        </tr>
+        <tr>
+          <td>Road Graph + Dijkstra</td>
+          <td>Shortest depot→locality route</td>
+          <td>O((V+E) log V)</td><td>5</td>
+        </tr>
+        <tr>
+          <td>Linked List (DeliveryLog)</td>
+          <td>Append-only audit trail</td>
+          <td>O(1) append</td><td>6</td>
+        </tr>
+        <tr>
+          <td>BST (HistoryBST)</td>
+          <td>Timestamp-indexed history search</td>
+          <td>O(log K) avg</td><td>7</td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted small mt-3">
+      All seven are pure-Python modules under <code>algorithms/</code>
+      with unit tests in <code>tests/</code>. Run
+      <code>pytest tests/ -v</code> to verify the two worked examples
+      (priority scores 18.7/13.7/10.4, greedy 10k→B/6k→A/3k→C with
+      2,000 L unused) plus all edge cases.
+    </p>
+  </div>
+
+  <div class="alert alert-info mt-4" style="font-size:13px;">
+    <strong>Disclaimer:</strong> Every number, route, and scenario on
+    this page uses <strong>simulated Mangaluru data</strong> seeded for
+    the course prototype. Nothing here reflects live municipal records,
+    real GPS positions, or actual water-distribution operations.
   </div>
 </div>
 {% endblock %}
