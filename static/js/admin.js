@@ -1,0 +1,325 @@
+/* AquaPriority — admin dashboard front-end (Deon / W4).
+ * Fetches /api/admin/* and renders every section with
+ * loading / empty / error states (WORKSTREAMS §3).
+ */
+"use strict";
+
+// ---------- helpers -------------------------------------------------------
+const $ = (id) => document.getElementById(id);
+
+const ALLOCATABLE = ["requested", "prioritized", "partial"];
+
+// Status pill colours live in tokens.css; 'allocated' has no dedicated
+// token, so it reuses the prioritized (blue) pill with its own label.
+const PILL_CLASS = {
+  requested: "status-requested",
+  prioritized: "status-prioritized",
+  allocated: "status-prioritized",
+  partial: "status-partial",
+  dispatched: "status-dispatched",
+  en_route: "status-en_route",
+  fulfilled: "status-fulfilled",
+};
+const PILL_LABEL = {
+  allocated: "Allocated",
+  partial: "Partial",
+  en_route: "En route",
+};
+
+function esc(value) {
+  return String(value == null ? "" : value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function pill(status) {
+  const cls = PILL_CLASS[status] || "status-requested";
+  const label = PILL_LABEL[status] ||
+    String(status || "unknown").replaceAll("_", " ");
+  return `<span class="status-pill ${cls}">${esc(label)}</span>`;
+}
+
+function litres(value) {
+  if (value == null) return "—";
+  return Number(value).toLocaleString("en-IN") + " L";
+}
+
+function when(value) {
+  return value ? esc(value) : "—";
+}
+
+/** Toggle a section between loading / empty / error / data states. */
+function setState(section, kind, title, detail, onRetry) {
+  const state = $(section + "-state");
+  const table = $(section + "-table");
+  if (!state) return;
+  state.classList.remove("hidden");
+  if (table) table.classList.add("hidden");
+
+  let html = "";
+  if (kind === "loading") {
+    html = `<div class="spinner"></div>
+            <div class="state-title">${esc(title)}</div>`;
+  } else {
+    const icon = kind === "empty" ? "🗂️" : "⚠️";
+    html = `<div class="state-icon">${icon}</div>
+            <div class="state-title">${esc(title)}</div>`;
+    if (detail) html += `<div>${esc(detail)}</div>`;
+    if (kind === "error" && onRetry) {
+      html += `<button class="btn btn-secondary btn-sm" type="button"
+                 data-retry="${esc(section)}">Retry</button>`;
+    }
+  }
+  state.innerHTML = html;
+  if (kind === "error" && onRetry) {
+    const btn = state.querySelector(`[data-retry="${section}"]`);
+    if (btn) btn.addEventListener("click", onRetry);
+  }
+}
+
+function showTable(section) {
+  const state = $(section + "-state");
+  const table = $(section + "-table");
+  if (state) state.classList.add("hidden");
+  if (table) table.classList.remove("hidden");
+}
+
+/** Show/hide an alert box; empty message hides it. */
+function showAlert(elementId, kind, message) {
+  const el = $(elementId);
+  if (!el) return;
+  if (!message) {
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    return;
+  }
+  el.className = "alert alert-" + kind;
+  el.textContent = message;
+}
+
+async function getJSON(url, options) {
+  const res = await fetch(url, options);
+  let body = null;
+  try {
+    body = await res.json();
+  } catch (_) {
+    /* non-JSON error body */
+  }
+  if (!res.ok) {
+    const err = new Error(
+      (body && body.error) || `Request failed (HTTP ${res.status})`);
+    err.field = body && body.field;
+    throw err;
+  }
+  return body;
+}
+
+// ---------- stats row -----------------------------------------------------
+async function loadStats() {
+  try {
+    const stats = await getJSON("/api/admin/stats");
+    document.querySelectorAll("[data-stat]").forEach((el) => {
+      const value = stats[el.dataset.stat];
+      el.textContent = value == null
+        ? "—"
+        : Number(value).toLocaleString("en-IN");
+    });
+  } catch (err) {
+    document.querySelectorAll("[data-stat]").forEach((el) => {
+      el.textContent = "—";
+    });
+    showAlert("page-alert", "error", "Could not load stats: " + err.message);
+  }
+}
+
+// ---------- ranked board (max heap order) ---------------------------------
+let boardRows = [];
+
+async function loadBoard() {
+  setState("board", "loading", "Loading ranked requests…");
+  try {
+    const data = await getJSON("/api/admin/requests");
+    boardRows = data.requests || [];
+    if (!boardRows.length) {
+      setState("board", "empty", "No requests yet",
+        "Resident submissions appear here, ranked by priority score.");
+      refreshManualOptions();
+      return;
+    }
+    $("board-body").innerHTML = boardRows.map((r, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td class="mono">#${r.id}</td>
+        <td>${esc(r.locality)}</td>
+        <td>${litres(r.required_volume_l)}</td>
+        <td>${Number(r.wait_hours).toFixed(1)} h</td>
+        <td>${Number(r.severity).toFixed(1)}</td>
+        <td><strong>${r.priority_score == null
+          ? "—" : Number(r.priority_score).toFixed(2)}</strong></td>
+        <td>${pill(r.status)}</td>
+        <td>${ALLOCATABLE.includes(r.status)
+          ? `<button class="btn btn-secondary btn-sm" type="button"
+               data-pick="${r.id}">Allocate</button>` : ""}</td>
+      </tr>`).join("");
+    showTable("board");
+    $("board-body").querySelectorAll("[data-pick]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        $("manual-request").value = btn.dataset.pick;
+        showAlert("page-alert", "info",
+          `Request #${btn.dataset.pick} selected — pick a tanker below.`);
+        $("manual-tanker").focus();
+      });
+    });
+    refreshManualOptions();
+  } catch (err) {
+    setState("board", "error", "Couldn't load the ranked board",
+      err.message, loadBoard);
+  }
+}
+
+/** Rebuild the manual-allocation request dropdown from the board. */
+function refreshManualOptions() {
+  const sel = $("manual-request");
+  if (!sel) return;
+  const current = sel.value;
+  const options = boardRows.filter((r) => ALLOCATABLE.includes(r.status));
+  sel.innerHTML = `<option value="">— select a pending request —</option>` +
+    options.map((r) =>
+      `<option value="${r.id}">#${r.id} · ${esc(r.locality)} · ` +
+      `${litres(r.required_volume_l)}</option>`).join("");
+  if (current && options.some((r) => String(r.id) === current)) {
+    sel.value = current;
+  }
+}
+
+// ---------- FIFO intake queue ---------------------------------------------
+async function loadQueue() {
+  setState("queue", "loading", "Loading intake queue…");
+  try {
+    const data = await getJSON("/api/admin/queue");
+    const rows = data.queue || [];
+    if (!rows.length) {
+      setState("queue", "empty", "Queue is empty",
+        "New submissions enter at the tail and leave in arrival order.");
+      return;
+    }
+    $("queue-body").innerHTML = rows.map((r, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td class="mono">#${r.id}</td>
+        <td>${esc(r.locality)}</td>
+        <td class="small">${when(r.created_at)}</td>
+        <td>${pill(r.status)}</td>
+      </tr>`).join("");
+    showTable("queue");
+  } catch (err) {
+    setState("queue", "error", "Couldn't load the intake queue",
+      err.message, loadQueue);
+  }
+}
+
+// ---------- fleet ----------------------------------------------------------
+async function loadFleet() {
+  setState("fleet", "loading", "Loading fleet…");
+  try {
+    const data = await getJSON("/api/admin/fleet");
+    const rows = data.tankers || [];
+    if (!rows.length) {
+      setState("fleet", "empty", "No tankers registered",
+        "Seed data registers 3 tankers (3,000 / 6,000 / 10,000 L).");
+      return;
+    }
+    $("fleet-body").innerHTML = rows.map((t) => `
+      <tr>
+        <td class="mono">${esc(t.reg_no)}</td>
+        <td>${litres(t.capacity_l)}</td>
+        <td>${esc(t.driver_name || "—")}</td>
+        <td>
+          <select class="input fleet-status" data-id="${t.id}"
+                  data-prev="${esc(t.status)}"
+                  aria-label="Status for ${esc(t.reg_no)}">
+            ${["available", "assigned", "maintenance"].map((s) =>
+              `<option value="${s}"${s === t.status ? " selected" : ""}>` +
+              `${s}</option>`).join("")}
+          </select>
+        </td>
+      </tr>`).join("");
+    showTable("fleet");
+    $("fleet-body").querySelectorAll(".fleet-status").forEach((sel) => {
+      sel.addEventListener("change", () => patchTankerStatus(sel));
+    });
+  } catch (err) {
+    setState("fleet", "error", "Couldn't load the fleet",
+      err.message, loadFleet);
+  }
+}
+
+async function patchTankerStatus(sel) {
+  const prev = sel.dataset.prev;
+  const next = sel.value;
+  if (next === prev) return;
+  sel.disabled = true;
+  showAlert("fleet-alert", "error", "");
+  try {
+    const data = await getJSON(`/api/admin/fleet/${sel.dataset.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: next }),
+    });
+    sel.dataset.prev = data.tanker.status;
+    showAlert("fleet-alert", "success",
+      `${data.tanker.reg_no} → ${data.tanker.status}.`);
+    loadStats();
+  } catch (err) {
+    sel.value = prev; // revert on failure
+    showAlert("fleet-alert", "error", err.message);
+  } finally {
+    sel.disabled = false;
+  }
+}
+
+// ---------- delivery monitor ----------------------------------------------
+async function loadDeliveries() {
+  setState("deliveries", "loading", "Loading deliveries…");
+  try {
+    const data = await getJSON("/api/admin/deliveries");
+    const rows = data.deliveries || [];
+    if (!rows.length) {
+      setState("deliveries", "empty", "No deliveries yet",
+        "Allocated tankers appear here with route and timestamps.");
+      return;
+    }
+    $("deliveries-body").innerHTML = rows.map((d) => `
+      <tr>
+        <td class="mono">#${d.id}</td>
+        <td class="mono">#${d.request_id}</td>
+        <td class="mono">${esc(d.tanker_reg)}</td>
+        <td>${litres(d.planned_volume_l)}</td>
+        <td>${litres(d.allocated_volume_l)}${d.partial
+          ? ' <span class="badge badge-yellow">partial</span>' : ""}</td>
+        <td class="small mono">${d.route_path
+          ? esc(d.route_path) + (d.route_distance_km != null
+            ? ` · ${Number(d.route_distance_km).toFixed(1)} km` : "")
+          : "—"}</td>
+        <td>${pill(d.status)}</td>
+        <td class="small">${when(d.assigned_at)}</td>
+        <td class="small">${when(d.delivered_at)}</td>
+      </tr>`).join("");
+    showTable("deliveries");
+  } catch (err) {
+    setState("deliveries", "error", "Couldn't load deliveries",
+      err.message, loadDeliveries);
+  }
+}
+
+// ---------- boot -----------------------------------------------------------
+document.addEventListener("DOMContentLoaded", () => {
+  refreshManualOptions();
+  Promise.all([
+    loadStats(), loadBoard(), loadQueue(), loadFleet(), loadDeliveries(),
+  ]).catch(() => {
+    /* every loader already renders its own error state */
+  });
+});
