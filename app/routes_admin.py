@@ -9,9 +9,12 @@ Note: the blueprint has NO ``url_prefix`` — API.md requires the pages
 at ``/admin`` and ``/algorithms`` AND the JSON API at ``/api/admin/*``,
 so every route below declares its full path.
 """
+import csv
+import io
+from datetime import datetime
 from functools import wraps
 
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, Response, jsonify, render_template, request
 
 from app import get_db
 
@@ -562,3 +565,79 @@ def api_allocate():
     if mode == "manual":
         return _manual_allocate(data)
     return _err("mode must be 'auto' or 'manual'", "mode")
+
+
+# ---------------------------------------------------------------------------
+# CSV report export (API.md §Admin columns)
+# ---------------------------------------------------------------------------
+REPORT_COLUMNS = [
+    "request_id", "locality", "priority_score", "status", "tanker",
+    "planned_l", "allocated_l", "actual_l", "route_km", "assigned_at",
+    "delivered_at",
+]
+
+
+@admin_bp.route("/api/admin/report")
+@login_required
+@role_required("admin")
+def api_report():
+    """text/csv attachment `aquapriority-report.csv`.
+
+    One row per delivery; requests without a delivery get one row with
+    empty delivery columns. `?from=&to=` (YYYY-MM-DD, inclusive) filter
+    by request submission date.
+    """
+    from_date = request.args.get("from") or None
+    to_date = request.args.get("to") or None
+    for field, value in (("from", from_date), ("to", to_date)):
+        if value:
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                return _err(f"{field} must be a date (YYYY-MM-DD)", field)
+    if from_date and to_date and from_date > to_date:
+        return _err("from must be on or before to", "from")
+
+    db = get_db()
+    sql = ("SELECT r.id AS request_id, l.name AS locality, "
+           "r.priority_score, r.status AS request_status, "
+           "t.reg_no AS tanker, d.planned_volume_l, d.allocated_volume_l, "
+           "d.actual_volume_l, d.route_distance_km, d.assigned_at, "
+           "d.delivered_at "
+           "FROM requests r "
+           "JOIN localities l ON l.id = r.locality_id "
+           "LEFT JOIN deliveries d ON d.request_id = r.id "
+           "LEFT JOIN tankers t ON t.id = d.tanker_id")
+    where, params = [], []
+    if from_date:
+        where.append("date(r.created_at) >= date(?)")
+        params.append(from_date)
+    if to_date:
+        where.append("date(r.created_at) <= date(?)")
+        params.append(to_date)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY r.id, d.id"
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(REPORT_COLUMNS)
+    for row in db.execute(sql, params).fetchall():
+        writer.writerow([
+            row["request_id"],
+            row["locality"],
+            "" if row["priority_score"] is None else row["priority_score"],
+            row["request_status"],
+            row["tanker"] or "",
+            row["planned_volume_l"] or "",
+            row["allocated_volume_l"] or "",
+            row["actual_volume_l"] or "",
+            row["route_distance_km"] or "",
+            row["assigned_at"] or "",
+            row["delivered_at"] or "",
+        ])
+    return Response(
+        buf.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition":
+                 'attachment; filename="aquapriority-report.csv"'})

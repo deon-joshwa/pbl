@@ -433,10 +433,55 @@ function wireAllocationControls() {
   });
 }
 
+// ---------- CSV report export ----------------------------------------------
+async function exportCsv() {
+  const errorBox = $("report-error");
+  const from = $("report-from").value;
+  const to = $("report-to").value;
+  errorBox.textContent = "";
+  if (from && to && from > to) {
+    errorBox.textContent = "From date must be on or before To date.";
+    return;
+  }
+  const btn = $("btn-csv");
+  btn.disabled = true;
+  try {
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const qs = params.toString();
+    const res = await fetch("/api/admin/report" + (qs ? "?" + qs : ""));
+    if (!res.ok) {
+      let message = `Export failed (HTTP ${res.status})`;
+      try {
+        const body = await res.json();
+        if (body && body.error) message = body.error;
+      } catch (_) {
+        /* non-JSON error body */
+      }
+      throw new Error(message);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "aquapriority-report.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    errorBox.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // ---------- boot -----------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
   refreshManualOptions();
   wireAllocationControls();
+  $("btn-csv").addEventListener("click", exportCsv);
   Promise.all([
     loadStats(), loadBoard(), loadQueue(), loadFleet(), loadDeliveries(),
   ]).catch(() => {
