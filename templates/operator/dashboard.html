@@ -1,0 +1,248 @@
+{% extends "base.html" %}
+{% block title %}Operator Portal{% endblock %}
+
+{% block head %}
+<style>
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
+  }
+  .delivery-card {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius);
+    padding: var(--space-4);
+    background: #fff;
+    margin-bottom: var(--space-4);
+  }
+  .delivery-card:last-child { margin-bottom: 0; }
+  .delivery-head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--space-3);
+  }
+  .delivery-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .metric-box {
+    background: var(--bg-page);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: var(--space-2) var(--space-3);
+  }
+  .metric-box .k {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-muted);
+  }
+  .metric-box .v {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-dark-blue);
+    margin-top: 2px;
+  }
+  .route-panel {
+    background: #f8fbff;
+    border: 1px solid #d6e7fb;
+    border-radius: var(--radius-sm);
+    padding: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+  .route-steps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .route-node {
+    background: #e3f2fd;
+    color: var(--blue-header-dark);
+    border: 1px solid #bbdefb;
+    border-radius: var(--radius-sm);
+    padding: 3px 9px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: Consolas, "Courier New", monospace;
+  }
+  .route-node.is-endpoint {
+    background: var(--blue-header);
+    color: #fff;
+    border-color: var(--blue-header);
+  }
+  .route-arrow { color: var(--text-muted); font-size: 12px; }
+  .transition-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    align-items: flex-start;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .transition-step {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .transition-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    max-width: 190px;
+  }
+  .confirm-panel {
+    margin-top: var(--space-3);
+    padding: var(--space-4);
+    background: var(--bg-page);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+  }
+  .filter-bar { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+  .filter-btn.active {
+    background: var(--blue-accent);
+    color: #fff;
+    border-color: var(--blue-accent);
+  }
+</style>
+{% endblock %}
+
+{% block nav %}
+  <a href="#deliveries-card" class="active">Assigned Deliveries</a>
+  <a href="#summary-table-card">Delivery Log</a>
+  <span class="badge badge-blue" style="align-self:center;">
+    {{ user.username if user else 'operator-demo' }}
+  </span>
+  <form method="post" action="/logout" style="display:inline;margin:0;">
+    <button type="submit" class="btn btn-ghost btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.45);">
+      Sign out
+    </button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="page">
+  <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:var(--space-4);">
+    <div>
+      <h1 class="page-title">Tanker Operator Portal</h1>
+      <p class="page-subtitle mb-0">
+        View assigned dispatches, follow simulated shortest-path routes, update delivery stages, and confirm delivered volumes.
+      </p>
+    </div>
+    <button type="button" id="refresh-deliveries-btn" class="btn btn-secondary btn-sm">Refresh Deliveries</button>
+  </div>
+
+  <!-- Summary stats -->
+  <section class="stats-grid" aria-label="Delivery summary">
+    <div class="card">
+      <div class="stat-value" id="op-stat-total">—</div>
+      <div class="stat-label">Assigned Total</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" id="op-stat-ready">—</div>
+      <div class="stat-label">Ready to Dispatch</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" id="op-stat-active">—</div>
+      <div class="stat-label">Dispatched / En Route</div>
+    </div>
+    <div class="card">
+      <div class="stat-value" id="op-stat-fulfilled">—</div>
+      <div class="stat-label">Fulfilled</div>
+    </div>
+  </section>
+
+  <!-- Global action banner -->
+  <div id="operator-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+  <!-- Assigned Deliveries Card -->
+  <section class="card mb-4" id="deliveries-card" aria-labelledby="deliveries-heading">
+    <div class="row" style="justify-content:space-between;margin-bottom:var(--space-3);">
+      <div>
+        <h2 class="card-title mb-0" id="deliveries-heading">Assigned Tanker Deliveries</h2>
+        <p class="muted mt-0 mb-0">
+          Advance status strictly along Prioritized &rarr; Dispatched &rarr; En route &rarr; Fulfilled.
+        </p>
+      </div>
+      <div class="filter-bar" role="group" aria-label="Filter deliveries">
+        <button type="button" class="btn btn-ghost btn-sm filter-btn active" data-filter="all">All</button>
+        <button type="button" class="btn btn-ghost btn-sm filter-btn" data-filter="active">Active</button>
+        <button type="button" class="btn btn-ghost btn-sm filter-btn" data-filter="fulfilled">Fulfilled</button>
+      </div>
+    </div>
+
+    <div id="deliveries-loading" class="state">
+      <div class="spinner" aria-hidden="true"></div>
+      <div class="state-title">Loading assigned deliveries...</div>
+      <div class="muted">Checking tanker assignments and simulated route plans.</div>
+    </div>
+
+    <div id="deliveries-error" class="state hidden">
+      <div class="alert alert-error" id="deliveries-error-msg">Could not load assigned deliveries.</div>
+      <button type="button" class="btn btn-secondary btn-sm" id="retry-deliveries-btn">Retry</button>
+    </div>
+
+    <div id="deliveries-empty" class="state hidden">
+      <div class="state-icon" aria-hidden="true">&#128666;</div>
+      <div class="state-title">No assigned deliveries right now</div>
+      <div class="muted">Deliveries appear here once the municipal admin allocates a tanker to a prioritized request.</div>
+    </div>
+
+    <div id="deliveries-list" class="hidden"></div>
+  </section>
+
+  <!-- Delivery Summary Table -->
+  <section class="card" id="summary-table-card" aria-labelledby="summary-table-heading">
+    <div class="row" style="justify-content:space-between;margin-bottom:var(--space-3);">
+      <div>
+        <h2 class="card-title mb-0" id="summary-table-heading">Delivery Summary Table</h2>
+        <p class="muted mt-0 mb-0">Overview of allocated vs. actual delivered volumes (simulated Mangaluru data)</p>
+      </div>
+    </div>
+
+    <div id="summary-loading" class="state">
+      <div class="spinner" aria-hidden="true"></div>
+      <div class="state-title">Loading delivery table...</div>
+    </div>
+
+    <div id="summary-error" class="state hidden">
+      <div class="alert alert-error" id="summary-error-msg">Unable to load delivery table.</div>
+      <button type="button" class="btn btn-secondary btn-sm" id="retry-summary-btn">Retry</button>
+    </div>
+
+    <div id="summary-empty" class="state hidden">
+      <div class="state-title">No deliveries recorded</div>
+      <div class="muted">Completed and active dispatches will appear in this log.</div>
+    </div>
+
+    <div id="summary-table-wrap" class="table-wrap hidden" tabindex="0" role="region" aria-labelledby="summary-table-heading">
+      <table class="data">
+        <thead>
+          <tr>
+            <th scope="col">Delivery</th>
+            <th scope="col">Request</th>
+            <th scope="col">Locality</th>
+            <th scope="col">Tanker</th>
+            <th scope="col">Allocated</th>
+            <th scope="col">Actual</th>
+            <th scope="col">Distance</th>
+            <th scope="col">Status</th>
+            <th scope="col">Confirmed By</th>
+          </tr>
+        </thead>
+        <tbody id="summary-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/operator.js') }}" defer></script>
+{% endblock %}
