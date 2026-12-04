@@ -74,7 +74,10 @@ your zone? Append to `HANDOFF.md` — never edit others' files.
 
 ## Integration — you merge Mayank's branch (3rd in line)
 
-When I tell you **"merge w1"** (Mayank's PR is ready), run exactly:
+**Relay protocol (you cannot type into anyone else's chat):** when
+Mayank posts `PR feat/w1-core ready to merge` in the team group chat,
+**you paste `merge w1` into your own agent chat.** Your agent then
+runs exactly:
 
 ```bash
 git fetch origin
@@ -94,6 +97,6 @@ fixed. Continue your own work on `feat/w3-portals` afterward.
 Login as `resident-demo` → submit a request → see it ranked with
 tracker → login as `operator-demo` → see assignment + route → advance
 status to fulfilled with volume + confirmation. Report:
-`PR feat/w3-portals ready to merge` — then wait for my **"merge w3"**
-command and run the integration block above with `feat/w3-portals`
-(Deon runs that one).
+`PR feat/w3-portals ready to merge` — then post it in the team group
+chat. **Deon** will paste `merge w3` into his own agent chat to merge
+your branch. Keep `feat/w3-portals` green until you confirm it landed.

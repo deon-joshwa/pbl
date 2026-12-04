@@ -69,11 +69,13 @@ structure fits this operation** (graded requirement):
 
 ## Integration — you are FIRST, so nobody merges for you
 
-Your branch is merged by Mayank's agent when I tell him **"merge w2"**.
-Your job: keep `feat/w2-algorithms` green and ready — all tests
-passing, pushed, no conflicts with `main`. If `main` changes before
-your merge, run `git pull origin main` and resolve quickly (you own
-`algorithms/**` and `tests/**` only).
+**Relay protocol:** post `PR feat/w2-algorithms ready to merge` in the
+team group chat — **Mayank** then pastes `merge w2` into his own agent
+chat, and his agent merges your branch. Your job meanwhile: keep
+`feat/w2-algorithms` green and ready — all tests passing, pushed, no
+conflicts with `main`. If `main` changes before your merge, run
+`git pull origin main` and resolve quickly (you own `algorithms/**`
+and `tests/**` only).
 
 ## Done when
 

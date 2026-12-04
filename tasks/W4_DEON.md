@@ -87,7 +87,10 @@ You are Deon's AI agent. Need a change outside your zone? Append to
 
 ## Integration — you merge Mayur's branch, then your own (you're last)
 
-When I say **"merge w3"** (Mayur's PR is ready), run exactly:
+**Relay protocol (you cannot type into anyone else's chat):** when
+Mayur posts `PR feat/w3-portals ready to merge` in the team group
+chat, **you paste `merge w3` into your own agent chat.** Your agent
+then runs exactly:
 
 ```bash
 git fetch origin
@@ -98,8 +101,9 @@ git push origin main
 git checkout feat/w4-admin && git merge main --no-edit && git push
 ```
 
-When your own work is done and I say **"merge w4 — final"**, run the
-same block with `feat/w4-admin`, then do the **full verification**:
+When your own work is done, paste **`merge w4 — final`** into your
+own agent chat: same block with `feat/w4-admin`, then the
+**full verification**:
 submit request → rank → auto-allocate → operator delivers → record in
 history → CSV export → restart server → data persists. Report the
 final status. If any merge conflicts: keep contracts intact, tell me

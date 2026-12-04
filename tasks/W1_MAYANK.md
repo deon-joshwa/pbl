@@ -64,7 +64,10 @@ outside your zone? Append to `HANDOFF.md` — never edit others' files.
 
 ## Integration — you merge Suhan's branch (2nd in line)
 
-When I tell you **"merge w2"** (Suhan's PR is ready), run exactly:
+**Relay protocol (you cannot type into anyone else's chat):** when
+Suhan posts `PR feat/w2-algorithms ready to merge` in the team group
+chat, **you paste `merge w2` into your own agent chat.** Your agent
+then runs exactly:
 
 ```bash
 git fetch origin
@@ -83,6 +86,7 @@ fixed. Continue your own work on `feat/w1-core` afterward.
 
 `python run.py` → all three demo logins work → register a new resident
 works → restart server → data still there. Report:
-`PR feat/w1-core ready to merge` — then wait for my **"merge w1"**
-command and repeat the integration block above with
-`feat/w1-core` in place of `feat/w2-algorithms` (Mayur runs that one).
+`PR feat/w1-core ready to merge` — then post it in the team group
+chat. **Mayur** will paste `merge w1` into his own agent chat to
+merge your branch. Keep `feat/w1-core` green until you confirm it
+landed.

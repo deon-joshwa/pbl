@@ -75,18 +75,22 @@ git push -u origin feat/wN-<track>     # push often
 
 **Integration — merge order is fixed: Suhan → Mayank → Mayur → Deon**
 **and each merge is run by the NEXT person's AI agent — nobody merges
-by hand.** Deon only sends a chat message: "merge w2" → Mayank's agent
-runs the merge block (in `tasks/W1_MAYANK.md`), smoke tests, pushes
-main, syncs its own branch. Then "merge w1" → Mayur's agent, "merge w3"
-→ Deon's agent, "merge w4 — final" → Deon's agent + full verification.
-1. One merge at a time into `main` (fetch → checkout main → merge
-   `feat/wN-*` → smoke test → push → sync own branch)
-2. Smoke test after every merge:
-   `python run.py` → login as resident / operator / admin → all three homepages load
-3. Everyone else: `git pull origin main` (their agent does this via
-   the integration block), then continue
-4. If a merge conflicts: someone crossed zones — fix the boundary,
-   keep `API.md`/`SIGNATURES.md` intact, report what was fixed
+by hand and nobody types into anyone else's chat.** Signals travel
+through the team group chat (WhatsApp/Telegram): the finishing person
+posts `PR <branch> ready to merge` → the next person pastes their
+trigger command **into their own agent chat**:
+
+1. Suhan posts ready → **Mayank** pastes `merge w2` → Mayank's agent runs the merge block in `tasks/W1_MAYANK.md`
+2. Mayank posts ready → **Mayur** pastes `merge w1` → Mayur's agent runs the block in `tasks/W3_MAYUR.md`
+3. Mayur posts ready → **Deon** pastes `merge w3` → Deon's agent runs the block in `tasks/W4_DEON.md`
+4. Deon's work done → **Deon** pastes `merge w4 — final` → agent merges + full end-to-end verification
+
+Each merge block: fetch → checkout main → merge `feat/wN-*` → smoke
+test (`python run.py` + 3 logins) → push → sync own branch.
+
+- One merge at a time; others run `git pull origin main` via their integration block before continuing
+- If a merge conflicts: someone crossed zones — fix the boundary, keep
+  `API.md`/`SIGNATURES.md` intact, and report what was fixed
 
 ---
 
