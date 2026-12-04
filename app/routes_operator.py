@@ -11,6 +11,7 @@ from flask import Blueprint, g, jsonify, redirect, render_template, request, ses
 
 from app import get_db
 from algorithms.audit_list import DeliveryLog
+from app.core.dsa import get_history_bst
 
 try:
     from app.auth import login_required, role_required
@@ -309,6 +310,15 @@ def update_status(delivery_id: int):
     )
     db.commit()
 
+    # Insert into HistoryBST for O(log K + R) historical range queries
+    try:
+        bst = get_history_bst()
+        updated = _fetch_delivery(db, delivery_id)
+        if updated and updated["delivered_at"]:
+            bst.insert(updated["delivered_at"], dict(updated))
+    except Exception:
+        pass  # DSA sync best-effort; DB is source of truth
+
     updated = _fetch_delivery(db, delivery_id)
     return jsonify({"delivery": _serialize_delivery(updated)}), 200
 
@@ -414,6 +424,15 @@ def confirm_delivery(delivery_id: int):
         f"Delivery #{delivery_id} fulfilled: {actual_volume_l:,} L confirmed by {confirmed_by}.",
     )
     db.commit()
+
+    # Insert into HistoryBST for O(log K + R) historical range queries
+    try:
+        bst = get_history_bst()
+        updated = _fetch_delivery(db, delivery_id)
+        if updated and updated["delivered_at"]:
+            bst.insert(updated["delivered_at"], dict(updated))
+    except Exception:
+        pass  # DSA sync best-effort; DB is source of truth
 
     updated = _fetch_delivery(db, delivery_id)
     return jsonify({"delivery": _serialize_delivery(updated)}), 200

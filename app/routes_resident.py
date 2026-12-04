@@ -13,6 +13,8 @@ from app import get_db
 from algorithms.audit_list import DeliveryLog
 from algorithms.intake_queue import IntakeQueue
 from algorithms.priority_heap import PriorityHeap, priority_score
+from algorithms.hash_store import RequestStore
+from app.core.dsa import get_request_store
 
 try:
     from app.auth import login_required, role_required
@@ -454,6 +456,19 @@ def create_request():
         pass
 
     db.commit()
+
+    # Update RequestStore (Hash Map) for O(1) lookups
+    try:
+        store = get_request_store()
+        created_row = db.execute(
+            """SELECT r.*, l.name AS locality FROM requests r
+            JOIN localities l ON l.id = r.locality_id WHERE r.id = ?""",
+            (req_id,),
+        ).fetchone()
+        if created_row:
+            store.put(dict(created_row))
+    except Exception:
+        pass  # DSA sync is best-effort; DB is source of truth
 
     created = db.execute(
         """

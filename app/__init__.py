@@ -92,4 +92,8 @@ def create_app():
         from app.core.seed import seed_db
         seed_db(get_db())  # closed by close_db() teardown
 
+        # Initialise in-memory DSA structures (Hash Map + BST)
+        from app.core.dsa import init_dsa
+        init_dsa()
+
     return app
