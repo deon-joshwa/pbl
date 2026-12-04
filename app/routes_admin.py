@@ -310,6 +310,35 @@ def api_fleet_update(tanker_id):
     return jsonify({"tanker": _tanker_dict(tanker)})
 
 
+@admin_bp.route("/api/admin/fleet", methods=["POST"])
+@login_required
+@role_required("admin")
+def api_fleet_create():
+    """Add a new tanker: {reg_no, capacity_l, driver_name?, base_node?}."""
+    data = request.get_json(silent=True) or {}
+    reg_no = (data.get("reg_no") or "").strip()
+    capacity_l = data.get("capacity_l")
+    driver_name = (data.get("driver_name") or "").strip() or None
+    base_node = (data.get("base_node") or "depot").strip()
+
+    if not reg_no:
+        return _err("reg_no is required", "reg_no")
+    if not isinstance(capacity_l, int) or capacity_l <= 0:
+        return _err("capacity_l must be a positive integer", "capacity_l")
+
+    db = get_db()
+    if db.execute("SELECT 1 FROM tankers WHERE reg_no = ?", (reg_no,)).fetchone():
+        return _err("tanker with this reg_no already exists", "reg_no", 409)
+
+    cur = db.execute(
+        "INSERT INTO tankers (reg_no, capacity_l, driver_name, base_node) VALUES (?, ?, ?, ?)",
+        (reg_no, capacity_l, driver_name, base_node)
+    )
+    db.commit()
+    tanker = db.execute("SELECT * FROM tankers WHERE id = ?", (cur.lastrowid,)).fetchone()
+    return jsonify({"tanker": _tanker_dict(tanker)}), 201
+
+
 @admin_bp.route("/api/admin/deliveries")
 @login_required
 @role_required("admin")

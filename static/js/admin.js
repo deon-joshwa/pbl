@@ -483,10 +483,81 @@ async function exportCsv() {
   }
 }
 
+// ---------- Add Tanker Modal -----------------------------------------------
+function showAddTankerModal() {
+  $("card-add-tanker").classList.remove("hidden");
+  $("tanker-reg").focus();
+  clearTankerFormErrors();
+}
+function hideAddTankerModal() {
+  $("card-add-tanker").classList.add("hidden");
+  clearTankerForm();
+}
+function clearTankerForm() {
+  ["tanker-reg", "tanker-capacity", "tanker-driver", "tanker-base"].forEach(id => $(id).value = "");
+  $("tanker-base").value = "depot";
+}
+function clearTankerFormErrors() {
+  ["tanker-reg-error", "tanker-capacity-error", "tanker-save-error"].forEach(id => $(id).textContent = "");
+}
+
+async function saveTanker() {
+  clearTankerFormErrors();
+  const reg_no = $("tanker-reg").value.trim();
+  const capacity_l = parseInt($("tanker-capacity").value, 10);
+  const driver_name = $("tanker-driver").value.trim() || null;
+  const base_node = $("tanker-base").value.trim() || "depot";
+
+  let ok = true;
+  if (!reg_no) {
+    $("tanker-reg-error").textContent = "Registration number is required.";
+    ok = false;
+  }
+  if (!capacity_l || capacity_l <= 0) {
+    $("tanker-capacity-error").textContent = "Capacity must be a positive number.";
+    ok = false;
+  }
+  if (!ok) return;
+
+  const btn = $("btn-save-tanker");
+  const originalLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Saving…";
+
+  try {
+    const data = await getJSON("/api/admin/fleet", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reg_no, capacity_l, driver_name, base_node }),
+    });
+    showAlert("page-alert", "success", `Tanker ${data.tanker.reg_no} added.`);
+    hideAddTankerModal();
+    await Promise.all([loadStats(), loadFleet(), loadDeliveries()]);
+  } catch (err) {
+    if (err.field === "reg_no") {
+      $("tanker-reg-error").textContent = err.message;
+    } else if (err.field === "capacity_l") {
+      $("tanker-capacity-error").textContent = err.message;
+    } else {
+      $("tanker-save-error").textContent = err.message;
+    }
+  } finally {
+    btn.textContent = originalLabel;
+    btn.disabled = false;
+  }
+}
+
+function wireAddTankerControls() {
+  $("btn-add-tanker").addEventListener("click", showAddTankerModal);
+  $("btn-cancel-tanker").addEventListener("click", hideAddTankerModal);
+  $("btn-save-tanker").addEventListener("click", saveTanker);
+}
+
 // ---------- boot -----------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
   refreshManualOptions();
   wireAllocationControls();
+  wireAddTankerControls();
   $("btn-csv").addEventListener("click", exportCsv);
   Promise.all([
     loadStats(), loadBoard(), loadQueue(), loadFleet(), loadDeliveries(),
