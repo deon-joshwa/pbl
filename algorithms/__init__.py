@@ -1,10 +1,7 @@
-"""AquaPriority algorithm package — PLACEHOLDER STUBS (owned by Suhan / W2).
+"""AquaPriority algorithm package (owned by Suhan / W2).
 
-Each module ships with the exact signature from SIGNATURES.md and a
-NotImplementedError. Suhan implements them as pure Python (no Flask)
-with explanatory comments and pytest tests under tests/.
-
-Modules:
+All 7 modules are pure Python (no Flask, no SQLite) implementing the
+interface contract in SIGNATURES.md:
   hash_store.py    — hash map for O(1) request lookup
   intake_queue.py  — FIFO queue for newly submitted requests
   priority_heap.py — max heap for emergency priority ranking
@@ -13,3 +10,23 @@ Modules:
   audit_list.py    — linked list append-only delivery records
   history_bst.py   — BST for historical search by timestamp
 """
+
+from algorithms.allocation import allocate
+from algorithms.audit_list import DeliveryLog
+from algorithms.hash_store import RequestStore
+from algorithms.history_bst import HistoryBST
+from algorithms.intake_queue import IntakeQueue
+from algorithms.priority_heap import PriorityHeap, priority_score
+from algorithms.road_graph import RoadGraph, shortest_path
+
+__all__ = [
+    "RequestStore",
+    "IntakeQueue",
+    "PriorityHeap",
+    "priority_score",
+    "allocate",
+    "RoadGraph",
+    "shortest_path",
+    "DeliveryLog",
+    "HistoryBST",
+]

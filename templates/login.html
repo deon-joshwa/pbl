@@ -7,32 +7,37 @@
     <h1 class="page-title">Sign in</h1>
     <p class="muted mb-4">Smart Emergency Water Distribution &amp; Shortage Management</p>
 
-    {# W1 replaces this static form with the real login POST (API.md §Auth) #}
     <div class="alert alert-info">
-      <strong>Demo accounts</strong> (see README for passwords):
+      <strong>Demo accounts</strong> — password <span class="mono">demo1234</span>:
       <div class="mono small mt-0 mb-0">
         resident-demo · operator-demo · admin-demo
       </div>
     </div>
 
-    <form method="post" action="{{ url_for('auth.login') }}">
+    {# Server-rendered inline errors (HTML form POST); JS clears/sets them too #}
+    <form method="post" action="{{ url_for('auth.login') }}" novalidate>
       <div class="field">
         <label for="username">Username</label>
-        <input class="input" type="text" id="username" name="username"
+        <input class="input{% if field == 'username' %} invalid{% endif %}" type="text"
+               id="username" name="username" value="{{ request.form.get('username', '') }}"
                placeholder="e.g. resident-demo" autocomplete="username" required>
-        <div class="field-error" id="err-username"></div>
+        <div class="field-error" id="err-username">{% if field == 'username' %}{{ error }}{% endif %}</div>
       </div>
       <div class="field">
         <label for="password">Password</label>
-        <input class="input" type="password" id="password" name="password"
-               placeholder="••••••••" autocomplete="current-password" required>
-        <div class="field-error" id="err-password"></div>
+        <input class="input{% if field == 'password' %} invalid{% endif %}" type="password"
+               id="password" name="password" placeholder="••••••••"
+               autocomplete="current-password" required>
+        <div class="field-error" id="err-password">{% if field == 'password' %}{{ error }}{% endif %}</div>
       </div>
+      {% if error and not field %}
+      <div class="alert alert-error">{{ error }}</div>
+      {% endif %}
       <button class="btn btn-primary" type="submit" style="width:100%;">Sign in</button>
     </form>
 
     <p class="muted small mb-0" style="margin-top:16px;">
-      No account? <a href="#">Register</a> — registration is implemented in this prototype.
+      No account? <a href="{{ url_for('auth.register') }}">Register</a> — resident sign-up is open.
     </p>
   </div>
 </div>
